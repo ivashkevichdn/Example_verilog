@@ -1,69 +1,66 @@
-# Makefile — учебный поток симуляции Verilog на open-source тулчейне.
+# Makefile — диспетчер подпроектов учебного репозитория.
 #
-# Соглашение о структуре:
-#   rtl/<name>.v        — синтезируемые RTL-модули
-#   tb/<name>_tb.v      — тестбенч, верхний модуль называется <name>_tb
-#   build/              — артефакты сборки (.out, .vcd); в git не хранится
+# Каждый RTL-модуль — самостоятельный подпроект в
+#   projects/<категория>/<модуль>/  (rtl/, tb/, свой Makefile)
+# и собирается через общий common.mk. Модуль можно собрать и напрямую:
+#   cd projects/basics/counter && make sim
 #
-# Основные команды (MOD — имя модуля, по умолчанию counter):
-#   make sim  MOD=counter   — скомпилировать и запустить симуляцию
-#   make wave MOD=counter   — запустить симуляцию и открыть волны в GTKWave
-#   make lint MOD=counter   — проверка синтаксиса без запуска
-#   make clean              — удалить каталог build/
+# Команды из корня (PRJ — имя модуля или путь <категория>/<модуль>):
+#   make sim  PRJ=counter          — собрать и запустить (поиск по имени модуля)
+#   make sim  PRJ=basics/counter   — то же, но явным путём
+#   make wave PRJ=counter          — симуляция + GTKWave
+#   make lint PRJ=counter          — статический анализ RTL
+#   make list                      — список всех подпроектов
+#   make new  CAT=basics PRJ=adder — создать новый подпроект из шаблона
+#   make clean-all                 — очистить build/ во всех подпроектах
 
-# --- Инструменты ---
-IVERILOG := iverilog
-VVP      := vvp
-GTKWAVE  := gtkwave
+PROJECTS_DIR := projects
+PRJ ?= counter
 
-# --- Каталоги ---
-RTL_DIR := rtl
-TB_DIR  := tb
-BUILD   := build
+# Путь к подпроекту: сначала как явный путь projects/$(PRJ),
+# иначе — поиск каталога по имени модуля внутри projects/.
+PRJ_PATH := $(firstword $(wildcard $(PROJECTS_DIR)/$(PRJ)) \
+              $(shell find $(PROJECTS_DIR) -type d -name '$(notdir $(PRJ))' 2>/dev/null))
 
-# --- Флаги компиляции ---
-# -g2012  : стандарт Verilog-2001/2005 + SystemVerilog-2012 конструкции
-# -Wall   : все предупреждения (важно для дисциплины RTL)
-# -I      : путь поиска для `include
-IFLAGS := -g2012 -Wall -I$(RTL_DIR)
+.PHONY: sim wave lint verilate format clean list clean-all new help
 
-# --- Параметр: какой модуль симулировать ---
-MOD ?= counter
+# Делегирование в Makefile подпроекта
+sim wave lint verilate format clean:
+	@test -n "$(PRJ_PATH)" || { echo "Подпроект '$(PRJ)' не найден в $(PROJECTS_DIR)/. См. 'make list'."; exit 1; }
+	@$(MAKE) --no-print-directory -C $(PRJ_PATH) $@
 
-# Все RTL-файлы компилируются вместе (модули = определения, конфликтов нет),
-# что автоматически разрешает зависимости между модулями.
-RTL_SRCS := $(wildcard $(RTL_DIR)/*.v)
-TB_SRC   := $(TB_DIR)/$(MOD)_tb.v
-OUT      := $(BUILD)/$(MOD)_tb.out
-VCD      := $(BUILD)/$(MOD)_tb.vcd
+# Подпроект = каталог, содержащий rtl/ (на любой глубине под projects/).
+list:
+	@echo "Подпроекты:"
+	@find $(PROJECTS_DIR) -type d -name rtl 2>/dev/null | \
+		sed 's|/rtl$$||; s|^$(PROJECTS_DIR)/|  |' | sort || echo "  (нет)"
 
-.PHONY: sim wave lint clean help
+clean-all:
+	@find $(PROJECTS_DIR) -type d -name rtl 2>/dev/null | while read d; do \
+		$(MAKE) --no-print-directory -C "$$(dirname $$d)" clean; \
+	done
+
+# Создание нового подпроекта из templates/. CAT необязателен:
+#   make new PRJ=adder                -> projects/adder/
+#   make new CAT=arithmetic PRJ=adder -> projects/arithmetic/adder/
+new:
+	@test -n "$(PRJ)" || { echo "Укажи имя модуля: make new [CAT=<категория>] PRJ=<модуль>"; exit 1; }
+	@dest="$(PROJECTS_DIR)$(if $(CAT),/$(CAT))/$(PRJ)"; \
+	 if [ -e "$$dest" ]; then echo "Уже существует: $$dest"; exit 1; fi; \
+	 mkdir -p "$$dest/rtl" "$$dest/tb"; \
+	 sed 's/MODULE/$(PRJ)/g' templates/rtl/MODULE.v    > "$$dest/rtl/$(PRJ).v"; \
+	 sed 's/MODULE/$(PRJ)/g' templates/tb/MODULE_tb.v  > "$$dest/tb/$(PRJ)_tb.v"; \
+	 sed 's/MODULE/$(PRJ)/g' templates/README.md       > "$$dest/README.md"; \
+	 cp templates/Makefile "$$dest/Makefile"; \
+	 echo "Создан подпроект: $$dest"; \
+	 echo "Проверка:  make lint PRJ=$(PRJ)  &&  make sim PRJ=$(PRJ)"
 
 help:
-	@echo "make sim  MOD=<name>  — скомпилировать и запустить симуляцию"
-	@echo "make wave MOD=<name>  — симуляция + открыть волны в GTKWave"
-	@echo "make lint MOD=<name>  — проверка синтаксиса без запуска"
-	@echo "make clean            — удалить build/"
-
-# Компиляция тестбенча вместе со всеми RTL в исполняемый файл vvp
-$(OUT): $(RTL_SRCS) $(TB_SRC) | $(BUILD)
-	$(IVERILOG) $(IFLAGS) -s $(MOD)_tb -o $@ $(RTL_SRCS) $(TB_SRC)
-
-# Запуск симуляции. vvp запускается в build/, туда же пишется .vcd
-sim: $(OUT)
-	@cd $(BUILD) && $(VVP) $(MOD)_tb.out
-
-# Открытие волновой диаграммы (зависит от завершённой симуляции)
-wave: sim
-	$(GTKWAVE) $(VCD) >/dev/null 2>&1 &
-
-# Быстрая проверка синтаксиса без генерации файла
-lint: $(RTL_SRCS) $(TB_SRC)
-	$(IVERILOG) $(IFLAGS) -t null -s $(MOD)_tb $(RTL_SRCS) $(TB_SRC)
-	@echo "Синтаксис OK: $(MOD)"
-
-$(BUILD):
-	mkdir -p $(BUILD)
-
-clean:
-	rm -rf $(BUILD)
+	@echo "make sim  PRJ=<модуль>          — собрать и запустить симуляцию"
+	@echo "make wave PRJ=<модуль>          — симуляция + открыть волны в GTKWave"
+	@echo "make lint PRJ=<модуль>          — статический анализ RTL"
+	@echo "make format PRJ=<модуль>        — автоформат через Verible"
+	@echo "make clean PRJ=<модуль>         — очистить build/ подпроекта"
+	@echo "make list                       — список подпроектов"
+	@echo "make clean-all                  — очистить build/ во всех подпроектах"
+	@echo "make new [CAT=<кат>] PRJ=<модуль> — создать новый подпроект из шаблона"
