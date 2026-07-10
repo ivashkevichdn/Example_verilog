@@ -1,0 +1,15 @@
+# Артефакты симуляции
+build/
+*.vcd
+*.out
+*.vvp
+
+# GTKWave
+*.gtkw
+*.sav
+
+# Verilator (если будет использоваться)
+obj_dir/
+
+# Прочее
+*.log
