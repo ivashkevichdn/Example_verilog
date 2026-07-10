@@ -22,10 +22,10 @@ PRJ ?= counter
 PRJ_PATH := $(firstword $(wildcard $(PROJECTS_DIR)/$(PRJ)) \
               $(shell find $(PROJECTS_DIR) -type d -name '$(notdir $(PRJ))' 2>/dev/null))
 
-.PHONY: sim wave lint verilate format clean list clean-all new help
+.PHONY: sim wave lint verilate schema format clean list clean-all new help
 
 # Делегирование в Makefile подпроекта
-sim wave lint verilate format clean:
+sim wave lint verilate schema format clean:
 	@test -n "$(PRJ_PATH)" || { echo "Подпроект '$(PRJ)' не найден в $(PROJECTS_DIR)/. См. 'make list'."; exit 1; }
 	@$(MAKE) --no-print-directory -C $(PRJ_PATH) $@
 
@@ -59,6 +59,7 @@ help:
 	@echo "make sim  PRJ=<модуль>          — собрать и запустить симуляцию"
 	@echo "make wave PRJ=<модуль>          — симуляция + открыть волны в GTKWave"
 	@echo "make lint PRJ=<модуль>          — статический анализ RTL"
+	@echo "make schema PRJ=<модуль>        — синтез в netlist (Yosys) + схема в SVG"
 	@echo "make format PRJ=<модуль>        — автоформат через Verible"
 	@echo "make clean PRJ=<модуль>         — очистить build/ подпроекта"
 	@echo "make list                       — список подпроектов"

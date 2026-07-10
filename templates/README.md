@@ -21,9 +21,10 @@
 ## Как проверить
 
 ```bash
-make lint PRJ=MODULE
-make sim  PRJ=MODULE
-make wave PRJ=MODULE
+make lint   PRJ=MODULE
+make sim    PRJ=MODULE
+make wave   PRJ=MODULE
+make schema PRJ=MODULE   # принципиальная схема модуля в build/MODULE.svg
 ```
 
 ## Идеи для экспериментов
